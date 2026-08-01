@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0B0B0B" />
+  <title>GymOS Pro</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/icons/favicon.png" />
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #0B0B0B;
+      color: #fff;
+      font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+
+    /* ── Top Bar ── */
+    .topbar {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: 56px;
+      background: rgba(17, 17, 17, 0.95);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid #222;
+      display: flex;
+      align-items: center;
+      padding: 0 20px;
+      gap: 14px;
+      z-index: 100;
+    }
+
+    .logo {
+      font-weight: 800;
+      font-size: 18px;
+      color: #FF6B00;
+      letter-spacing: -0.5px;
+    }
+
+    .logo span { color: #fff; }
+
+    .badge {
+      background: #1a1a1a;
+      border: 1px solid #2a2a2a;
+      border-radius: 20px;
+      padding: 3px 10px;
+      font-size: 11px;
+      color: #666;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: #ef4444;
+      animation: pulse 2s infinite;
+    }
+
+    .dot.green { background: #22c55e; animation: none; }
+
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+    /* ── Layout ── */
+    .layout {
+      display: flex;
+      flex: 1;
+      padding-top: 56px;
+      min-height: 100vh;
+    }
+
+    /* ── Sidebar ── */
+    .sidebar {
+      width: 220px;
+      background: #111;
+      border-right: 1px solid #1a1a1a;
+      padding: 20px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      position: fixed;
+      top: 56px; bottom: 0; left: 0;
+      overflow-y: auto;
+    }
+
+    .nav-section {
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #444;
+      padding: 12px 14px 6px;
+    }
+
+    .nav-item {
+      padding: 10px 14px;
+      border-radius: 9px;
+      color: #888;
+      font-size: 14px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      transition: all 0.15s;
+      border: 1px solid transparent;
+    }
+
+    .nav-item:hover { background: #1a1a1a; color: #ccc; }
+
+    .nav-item.active {
+      background: rgba(255, 107, 0, 0.08);
+      color: #FF6B00;
+      border-color: rgba(255, 107, 0, 0.18);
+    }
+
+    /* ── Main ── */
+    .main {
+      flex: 1;
+      margin-left: 220px;
+      padding: 40px 32px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* ── Card ── */
+    .card {
+      background: #151515;
+      border: 1px solid #1e1e1e;
+      border-radius: 24px;
+      padding: 56px 48px;
+      max-width: 520px;
+      width: 100%;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .card::before {
+      content: '';
+      position: absolute;
+      top: -80px; left: 50%; transform: translateX(-50%);
+      width: 300px; height: 300px;
+      background: radial-gradient(circle, rgba(255,107,0,0.06) 0%, transparent 70%);
+      pointer-events: none;
+    }
+
+    .icon-wrap {
+      width: 80px; height: 80px;
+      background: rgba(255,107,0,0.08);
+      border: 1px solid rgba(255,107,0,0.15);
+      border-radius: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 36px;
+      margin: 0 auto 24px;
+    }
+
+    h1 {
+      font-size: 26px;
+      font-weight: 700;
+      color: #fff;
+      margin-bottom: 10px;
+    }
+
+    .subtitle {
+      color: #555;
+      font-size: 15px;
+      line-height: 1.65;
+      margin-bottom: 32px;
+    }
+
+    .status-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      justify-content: center;
+      color: #555;
+      font-size: 12px;
+      margin-bottom: 28px;
+    }
+
+    .btn {
+      background: #FF6B00;
+      color: #fff;
+      border: none;
+      padding: 13px 32px;
+      border-radius: 11px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+      letter-spacing: 0.02em;
+    }
+
+    .btn:hover { background: #e55a00; transform: translateY(-1px); box-shadow: 0 8px 24px rgba(255,107,0,0.25); }
+    .btn:active { transform: translateY(0); }
+
+    .info-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 28px;
+    }
+
+    .info-card {
+      background: #1a1a1a;
+      border: 1px solid #222;
+      border-radius: 12px;
+      padding: 14px;
+      text-align: left;
+    }
+
+    .info-card .label { color: #555; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 4px; }
+    .info-card .value { color: #ccc; font-size: 13px; font-weight: 500; }
+
+    /* ── Responsive ── */
+    @media (max-width: 680px) {
+      .sidebar { display: none; }
+      .main { margin-left: 0; padding: 24px 16px; }
+      .card { padding: 36px 24px; border-radius: 18px; }
+      .info-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Top Bar -->
+  <div class="topbar">
+    <span class="logo">⚡ GymOS<span> Pro</span></span>
+    <div class="badge">
+      <div class="dot" id="conn-dot"></div>
+      <span id="conn-label">Offline Mode</span>
+    </div>
+  </div>
+
+  <div class="layout">
+    <!-- Sidebar -->
+    <nav class="sidebar">
+      <div class="nav-section">Main</div>
+      <div class="nav-item active" onclick="tryNav('dashboard')">📊 Dashboard</div>
+      <div class="nav-item" onclick="tryNav('members')">👥 Members</div>
+      <div class="nav-item" onclick="tryNav('check-in')">✅ Check-In</div>
+
+      <div class="nav-section">Finance</div>
+      <div class="nav-item" onclick="tryNav('payments')">💳 Payments</div>
+      <div class="nav-item" onclick="tryNav('plans')">📋 Plans</div>
+
+      <div class="nav-section">System</div>
+      <div class="nav-item" onclick="tryNav('settings')">⚙️ Settings</div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="main">
+      <div class="card">
+        <div class="icon-wrap">📴</div>
+        <h1>Loading GymOS Pro…</h1>
+        <p class="subtitle" id="main-text">
+          Your app is starting up. All data is stored locally on this device —
+          you can work fully offline for weeks or months.
+        </p>
+
+        <div class="status-row">
+          <div class="dot" id="status-dot"></div>
+          <span id="status-label">Connecting to app…</span>
+        </div>
+
+        <button class="btn" onclick="retryLoad()">🔄 Retry</button>
+
+        <div class="info-grid">
+          <div class="info-card">
+            <div class="label">Storage</div>
+            <div class="value" id="storage-info">Local IndexedDB</div>
+          </div>
+          <div class="info-card">
+            <div class="label">Connection</div>
+            <div class="value" id="net-status">Checking…</div>
+          </div>
+          <div class="info-card">
+            <div class="label">PWA Mode</div>
+            <div class="value" id="pwa-mode">Detecting…</div>
+          </div>
+          <div class="info-card">
+            <div class="label">SW Status</div>
+            <div class="value" id="sw-status">Loading…</div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const locale = (navigator.language || 'en').startsWith('ar') ? 'ar' : 'en';
+
+    function tryNav(page) {
+      window.location.href = '/' + locale + '/' + page;
+    }
+
+    function retryLoad() {
+      window.location.href = '/' + locale + '/dashboard';
+    }
+
+    // Update connection UI
+    function updateConnection(online) {
+      const dot = document.getElementById('conn-dot');
+      const label = document.getElementById('conn-label');
+      const netStatus = document.getElementById('net-status');
+      if (online) {
+        dot.className = 'dot green';
+        label.textContent = 'Online';
+        netStatus.textContent = 'Connected';
+      } else {
+        dot.className = 'dot';
+        label.textContent = 'Offline Mode';
+        netStatus.textContent = 'No internet – local only';
+      }
+    }
+
+    // PWA / standalone detection
+    const isStandalone = window.matchMedia('(display-mode: standalone)').matches ||
+      window.navigator.standalone === true;
+    document.getElementById('pwa-mode').textContent = isStandalone ? 'Installed PWA ✓' : 'Browser tab';
+
+    // SW status
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistration().then((reg) => {
+        document.getElementById('sw-status').textContent = reg ? 'Active ✓' : 'Not registered';
+      });
+    } else {
+      document.getElementById('sw-status').textContent = 'Not supported';
+    }
+
+    updateConnection(navigator.onLine);
+    window.addEventListener('online', () => { updateConnection(true); setTimeout(retryLoad, 500); });
+    window.addEventListener('offline', () => updateConnection(false));
+
+    // Try to navigate to the app after SW is ready
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.ready.then(() => {
+        document.getElementById('status-label').textContent = 'Service Worker ready, loading app…';
+        document.getElementById('main-text').textContent =
+          'Your data is ready. Redirecting to the app now…';
+        setTimeout(retryLoad, 600);
+      }).catch(() => {
+        document.getElementById('status-label').textContent = 'Tap "Retry" to open the app';
+      });
+    } else {
+      setTimeout(retryLoad, 400);
+    }
+  </script>
+</body>
+</html>

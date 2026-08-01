@@ -1,4 +1,5 @@
 import PwaRegister from "@/components/pwa/PwaRegister";
+import AppShell from "@/components/AppShell";
 import type { Metadata, Viewport } from "next";
 import { Inter, Noto_Sans_Ethiopic } from "next/font/google";
 import "../globals.css";
@@ -6,10 +7,6 @@ import { routing } from "@/i18n/routing";
 import { notFound } from "next/navigation";
 import { Providers } from "@/components/Providers";
 import { getMessages } from "next-intl/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
-import Sidebar from "@/components/Sidebar";
-import TopBar from "@/components/TopBar";
 import BackgroundSlideshow from "@/components/BackgroundSlideshow";
 import { MobileMenuProvider } from "@/components/MobileMenuContext";
 import type { Locale, IntlProviderMessages } from "@/types/app";
@@ -62,7 +59,6 @@ export default async function RootLayout({
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await params;
-  const session = await getServerSession(authOptions);
 
   // Ensure that the incoming `locale` is valid
   if (!routing.locales.includes(locale as Locale)) {
@@ -82,15 +78,7 @@ export default async function RootLayout({
         </div>
         <Providers messages={messages} locale={validatedLocale}>
           <MobileMenuProvider>
-            <div className="flex flex-col min-h-screen relative z-10">
-              {session && <TopBar />}
-              <div className="flex flex-1">
-                {session && <Sidebar />}
-                <main className={`flex-1 transition-all duration-300 min-h-screen ${session ? 'pt-[56px] p-6 md:pl-[260px]' : ''}`}>
-                  {children}
-                </main>
-              </div>
-            </div>
+            <AppShell>{children}</AppShell>
           </MobileMenuProvider>
         </Providers>
       </body>

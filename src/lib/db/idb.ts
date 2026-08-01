@@ -51,6 +51,44 @@ export function openGymDatabase(): Promise<IDBDatabase> {
         const store = db.createObjectStore('plans', { keyPath: 'id' });
         store.createIndex('gymId', 'gymId', { unique: false });
         store.createIndex('_syncStatus', '_syncStatus', { unique: false });
+
+        // Seed default offline plans
+        store.transaction.oncomplete = () => {
+          const planStore = db.transaction('plans', 'readwrite').objectStore('plans');
+          planStore.put({
+            id: 'plan_monthly',
+            name: 'Monthly Membership',
+            duration: 30,
+            price: 1500,
+            isActive: true,
+            gymId: 'default_gym',
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+            _syncStatus: 'synced',
+          });
+          planStore.put({
+            id: 'plan_quarterly',
+            name: 'Quarterly Membership',
+            duration: 90,
+            price: 3800,
+            isActive: true,
+            gymId: 'default_gym',
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+            _syncStatus: 'synced',
+          });
+          planStore.put({
+            id: 'plan_annual',
+            name: 'Annual VIP Pass',
+            duration: 365,
+            price: 12000,
+            isActive: true,
+            gymId: 'default_gym',
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+            _syncStatus: 'synced',
+          });
+        };
       }
 
       // Attendance Store
