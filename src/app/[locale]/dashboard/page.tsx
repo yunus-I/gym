@@ -5,15 +5,15 @@ import { useRouter } from "@/i18n/routing";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { 
-  Loader2, 
-  Plus, 
-  AlertTriangle, 
-  Users, 
-  UserCheck, 
-  Activity, 
-  DollarSign, 
-  TrendingUp, 
+import {
+  Loader2,
+  Plus,
+  AlertTriangle,
+  Users,
+  UserCheck,
+  Activity,
+  DollarSign,
+  TrendingUp,
   UserX,
   ArrowUpRight
 } from "lucide-react";
@@ -90,7 +90,7 @@ function AnimatedNumber({ value, suffix = "" }: { value: number; suffix?: string
 function AttendanceChart() {
   const points = "20,120 60,105 100,110 140,75 180,85 220,55 260,65 300,40 340,45 380,25 420,30 460,15 500,20 540,10";
   const areaPoints = "20,120 60,105 100,110 140,75 180,85 220,55 260,65 300,40 340,45 380,25 420,30 460,15 500,20 540,10 540,150 20,150";
-  
+
   return (
     <div className="relative h-[200px] w-full mt-6">
       <svg className="w-full h-full" viewBox="0 0 560 150" preserveAspectRatio="none">
@@ -143,8 +143,8 @@ function RevenueBarChart() {
       {bars.map((bar, idx) => (
         <div key={idx} className="flex flex-col items-center flex-1 group">
           <div className="relative w-7 bg-zinc-900 rounded-t-lg overflow-hidden h-[130px] transition-all duration-300 group-hover:bg-[#FF6B00]/10">
-            <div 
-              style={{ height: `${bar.val}%` }} 
+            <div
+              style={{ height: `${bar.val}%` }}
               className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-[#FF6B00] to-[#FF8C39] rounded-t-lg shadow-lg shadow-[#FF6B00]/10 transition-all duration-500"
             />
           </div>
@@ -197,52 +197,52 @@ export default function DashboardPage() {
   const urgentCount = data.expiredMembers.length;
 
   const statCards = [
-    { 
-      label: "Total Members", 
-      value: data.stats.totalMembers, 
+    {
+      label: "Total Members",
+      value: data.stats.totalMembers,
       icon: Users,
-      trend: "+8.2%", 
+      trend: "+8.2%",
       isPositive: true,
       desc: "All registrations"
     },
-    { 
-      label: "Active Members", 
-      value: data.stats.activeSubscriptions, 
+    {
+      label: "Active Members",
+      value: data.stats.activeSubscriptions,
       icon: UserCheck,
-      trend: "+12.4%", 
+      trend: "+12.4%",
       isPositive: true,
       desc: "Valid subscriptions"
     },
-    { 
-      label: "Today's Check-ins", 
-      value: data.stats.todayCheckIns, 
+    {
+      label: "Today's Check-ins",
+      value: data.stats.todayCheckIns,
       icon: Activity,
-      trend: "+5.1%", 
+      trend: "+5.1%",
       isPositive: true,
       desc: "Gym entries today"
     },
-    { 
-      label: "Monthly Revenue", 
-      value: data.stats.monthlyRevenue, 
+    {
+      label: "Monthly Revenue",
+      value: data.stats.monthlyRevenue,
       icon: DollarSign,
       suffix: " ETB",
-      trend: "+15.8%", 
+      trend: "+15.8%",
       isPositive: true,
       desc: "Processed billing"
     },
-    { 
-      label: "Growth Rate", 
-      value: data.stats.newSignupsThisWeek, 
+    {
+      label: "Growth Rate",
+      value: data.stats.newSignupsThisWeek,
       icon: TrendingUp,
-      trend: "+20.0%", 
+      trend: "+20.0%",
       isPositive: true,
       desc: "Sign-ups this week"
     },
-    { 
-      label: "Expired Accounts", 
-      value: data.stats.expiredSubscriptions, 
+    {
+      label: "Expired Accounts",
+      value: data.stats.expiredSubscriptions,
       icon: UserX,
-      trend: "-3.1%", 
+      trend: "-3.1%",
       isPositive: false,
       desc: "Overdue memberships"
     },
@@ -294,7 +294,7 @@ export default function DashboardPage() {
                 </p>
               </div>
             </div>
-            <button 
+            <button
               onClick={() => setShowUrgent(false)}
               className="text-xs font-bold text-zinc-500 hover:text-white uppercase tracking-wider bg-transparent border-none cursor-pointer"
             >
@@ -352,13 +352,13 @@ export default function DashboardPage() {
         {statCards.map((stat, i) => {
           const Icon = stat.icon;
           return (
-            <Card 
-              key={i} 
+            <Card
+              key={i}
               className="p-5 flex flex-col justify-between bg-[#151515] border border-white/5 rounded-2xl shadow-xl hover:border-white/10 hover:shadow-2xl transition-all duration-300 relative overflow-hidden group cursor-pointer"
             >
               {/* Radial glow background on hover */}
               <div className="absolute inset-0 bg-radial from-[#FF6B00]/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" />
-              
+
               <div className="flex items-center justify-between relative z-10">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">{stat.label}</span>
                 <div className="p-2 rounded-lg bg-white/5 text-[#FF6B00] group-hover:scale-105 transition-transform duration-300">
@@ -399,7 +399,7 @@ export default function DashboardPage() {
             <AttendanceChart />
           </div>
         </Card>
-        
+
         {/* Revenue chart card */}
         <Card className="p-6 bg-[#151515] border border-white/5 rounded-2xl flex flex-col justify-between hover:border-white/10 transition-colors">
           <div>
@@ -439,8 +439,8 @@ export default function DashboardPage() {
                 const isExpired = expiry ? expiry < new Date() : true;
 
                 return (
-                  <div 
-                    key={checkIn.id} 
+                  <div
+                    key={checkIn.id}
                     className="flex items-center justify-between p-4 rounded-xl bg-white/[0.01] border border-white/5 hover:border-[#FF6B00]/20 hover:bg-white/[0.03] transition-all duration-200 group cursor-pointer"
                   >
                     <div className="flex items-center gap-3">

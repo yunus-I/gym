@@ -6,6 +6,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Download, CreditCard, Loader2, Filter, Search, DollarSign } from "lucide-react";
 import { format } from "date-fns";
+import { paymentsRepository } from "@/lib/db/repositories";
+import { syncEngine } from "@/lib/sync/syncEngine";
 
 interface PaymentRecord {
   id: string;
@@ -22,7 +24,6 @@ interface PaymentRecord {
     name: string;
   };
 }
-
 export default function PaymentsPage() {
   const t = useTranslations("Payments");
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
@@ -30,21 +31,58 @@ export default function PaymentsPage() {
   const [search, setSearch] = useState("");
   const [methodFilter, setMethodFilter] = useState("all");
 
+  const loadPayments = async () => {
+    try {
+      // 1. Load from local IndexedDB repository
+      const localPayments = await paymentsRepository.getAll();
+      if (localPayments && localPayments.length > 0) {
+        const formatted = localPayments.map((p) => ({
+          id: p.id,
+          amount: p.amount,
+          paymentDate: p.paymentDate,
+          paymentMethod: p.paymentMethod || "Cash",
+          notes: p.notes || null,
+          member: {
+            fullName: p.member?.fullName || "Member",
+            memberId: p.member?.memberId || 1000,
+            photoUrl: null,
+          },
+          plan: {
+            name: p.plan?.name || "Membership Plan",
+          },
+        }));
+        setPayments(formatted);
+        setLoading(false);
+      }
+
+      // 2. Fallback to API if online
+      if (navigator.onLine) {
+        const res = await fetch("/api/payments");
+        if (res.ok) {
+          const remoteData = (await res.json()) as PaymentRecord[];
+          if (Array.isArray(remoteData)) {
+            setPayments(remoteData);
+            await paymentsRepository.saveFromRemote(remoteData as any);
+          }
+        }
+      }
+    } catch (err) {
+      console.warn("Payments offline fallback triggered:", err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
-    let cancelled = false;
+    loadPayments();
 
-    void fetch("/api/payments")
-      .then((res) => res.json())
-      .then((data: PaymentRecord[]) => {
-        if (!cancelled) setPayments(data);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+    const unsubscribe = syncEngine.subscribe((status) => {
+      if (status.state === "synced") {
+        loadPayments();
+      }
+    });
 
-    return () => {
-      cancelled = true;
-    };
+    return () => unsubscribe();
   }, []);
 
   const exportCSV = () => {

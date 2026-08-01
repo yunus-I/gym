@@ -23,6 +23,8 @@ import {
 } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { Plus, Edit2, Loader2, Save } from "lucide-react";
+import { plansRepository } from "@/lib/db/repositories";
+import { syncEngine } from "@/lib/sync/syncEngine";
 
 interface Plan {
   id: string;
@@ -31,7 +33,6 @@ interface Plan {
   price: number;
   isActive: boolean;
 }
-
 export default function PlansPage() {
   const t = useTranslations("Plans");
   const common = useTranslations("Common");
@@ -42,47 +43,98 @@ export default function PlansPage() {
   const [currentPlan, setCurrentPlan] = useState<Plan | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  const loadPlans = async () => {
+    try {
+      // 1. Instant load from local IndexedDB repository
+      const localPlans = await plansRepository.getAll();
+      if (localPlans && localPlans.length > 0) {
+        setPlans(localPlans as any);
+        setLoading(false);
+      }
+
+      // 2. Fetch from API fallback if online
+      if (navigator.onLine) {
+        const res = await fetch("/api/plans");
+        if (res.ok) {
+          const remotePlans = (await res.json()) as Plan[];
+          if (Array.isArray(remotePlans)) {
+            setPlans(remotePlans);
+            await plansRepository.saveFromRemote(remotePlans as any);
+          }
+        }
+      }
+    } catch (err) {
+      console.warn("Plans offline fallback triggered:", err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
-    let cancelled = false;
+    loadPlans();
 
-    void fetch("/api/plans")
-      .then((res) => res.json())
-      .then((data: Plan[]) => {
-        if (!cancelled) setPlans(data);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+    const unsubscribe = syncEngine.subscribe((status) => {
+      if (status.state === "synced") {
+        plansRepository.getAll().then((data) => {
+          if (data && data.length > 0) setPlans(data as any);
+        });
+      }
+    });
 
-    return () => {
-      cancelled = true;
-    };
+    return () => unsubscribe();
   }, []);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setSubmitting(true);
     const formData = new FormData(e.currentTarget);
-    const data = {
-      id: currentPlan?.id,
-      name: formData.get("name"),
-      duration: formData.get("duration"),
-      price: formData.get("price"),
-      isActive: currentPlan ? currentPlan.isActive : true,
-    };
+    const name = (formData.get("name") as string) || "Plan";
+    const duration = parseInt(formData.get("duration") as string) || 30;
+    const price = parseFloat(formData.get("price") as string) || 0;
 
-    const method = currentPlan ? "PUT" : "POST";
-    await fetch("/api/plans", {
-      method,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(data),
-    });
+    try {
+      if (currentPlan) {
+        const updated = await plansRepository.update(currentPlan.id, {
+          name,
+          duration,
+          price,
+          isActive: currentPlan.isActive,
+        });
+        setPlans((prev) => prev.map((p) => (p.id === updated.id ? (updated as any) : p)));
+      } else {
+        const newPlan = await plansRepository.create({
+          name,
+          duration,
+          price,
+          isActive: true,
+          gymId: "default_gym",
+        });
+        setPlans((prev) => [...prev, newPlan as any]);
+      }
 
-    setIsDialogOpen(false);
-    setCurrentPlan(null);
-    const refreshedPlans = (await fetch("/api/plans").then((res) => res.json())) as Plan[];
-    setPlans(refreshedPlans);
-    setSubmitting(false);
+      if (navigator.onLine) {
+        const method = currentPlan ? "PUT" : "POST";
+        void fetch("/api/plans", {
+          method,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: currentPlan?.id,
+            name,
+            duration,
+            price,
+            isActive: currentPlan ? currentPlan.isActive : true,
+          }),
+        }).catch(() => null);
+        void syncEngine.triggerSync();
+      }
+
+      setIsDialogOpen(false);
+      setCurrentPlan(null);
+    } catch (err) {
+      console.error("Error saving plan offline:", err);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (

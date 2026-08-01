@@ -19,6 +19,8 @@ import {
   Hash,
 } from "lucide-react";
 import { format } from "date-fns";
+import { membersRepository, attendanceRepository } from "@/lib/db/repositories";
+import { syncEngine } from "@/lib/sync/syncEngine";
 
 interface AttendanceSummary {
   id: string;
@@ -140,8 +142,8 @@ export default function CheckInPage() {
   );
   const isExpiringSoon = Boolean(
     selectedMember?.expiryDate &&
-      new Date(selectedMember.expiryDate) > new Date() &&
-      new Date(selectedMember.expiryDate) < new Date(Date.now() + 5 * 24 * 60 * 60 * 1000)
+    new Date(selectedMember.expiryDate) > new Date() &&
+    new Date(selectedMember.expiryDate) < new Date(Date.now() + 5 * 24 * 60 * 60 * 1000)
   );
   const canCheckIn = selectedMember && !isExpired && !selectedMember.checkedInToday;
 
@@ -205,11 +207,10 @@ export default function CheckInPage() {
 
       {message && (
         <div
-          className={`p-4 rounded-xl flex items-center gap-3.5 text-xs font-bold uppercase tracking-wider ${
-            message.type === "success"
+          className={`p-4 rounded-xl flex items-center gap-3.5 text-xs font-bold uppercase tracking-wider ${message.type === "success"
               ? "bg-[#00FF88]/10 text-[#00FF88] border border-[#00FF88]/20 animate-pulse"
               : "bg-red-500/10 text-red-500 border border-red-500/20"
-          }`}
+            }`}
         >
           {message.type === "success" ? <CheckCircle2 className="w-5 h-5" /> : <AlertCircle className="w-5 h-5" />}
           {message.text}
@@ -219,7 +220,7 @@ export default function CheckInPage() {
       {selectedMember && (
         <Card className="bg-[#151515] border border-white/5 rounded-2xl overflow-hidden shadow-2xl relative">
           <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-[#FF6B00] to-[#FF8C39]" />
-          
+
           <div className="p-6 space-y-6">
             <div className="flex flex-col items-center text-center">
               <div className="relative mb-4">
@@ -230,9 +231,8 @@ export default function CheckInPage() {
                   </AvatarFallback>
                 </Avatar>
                 <div
-                  className={`absolute bottom-0 right-0 w-7 h-7 rounded-full flex items-center justify-center border-2 border-[#151515] ${
-                    isExpired ? "bg-red-500" : isExpiringSoon ? "bg-[#FF6B00]" : "bg-[#00FF88]"
-                  }`}
+                  className={`absolute bottom-0 right-0 w-7 h-7 rounded-full flex items-center justify-center border-2 border-[#151515] ${isExpired ? "bg-red-500" : isExpiringSoon ? "bg-[#FF6B00]" : "bg-[#00FF88]"
+                    }`}
                 >
                   {isExpired ? (
                     <AlertCircle className="w-4 h-4 text-white" />
@@ -310,11 +310,10 @@ export default function CheckInPage() {
               <Button
                 disabled={loading || !canCheckIn}
                 onClick={handleCheckIn}
-                className={`flex-[2] h-11 rounded-xl font-black text-xs uppercase tracking-widest border-none cursor-pointer transition-all ${
-                  canCheckIn
+                className={`flex-[2] h-11 rounded-xl font-black text-xs uppercase tracking-widest border-none cursor-pointer transition-all ${canCheckIn
                     ? "bg-[#FF6B00] hover:bg-[#E05E00] text-white shadow-lg shadow-[#FF6B00]/15"
                     : "bg-white/5 text-zinc-500 cursor-not-allowed"
-                }`}
+                  }`}
               >
                 {loading ? <Loader2 className="w-4 h-4 animate-spin text-zinc-400" /> : t("checkIn")}
               </Button>
