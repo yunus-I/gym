@@ -9,6 +9,9 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Search, UserPlus, Eye, Loader2, Filter } from "lucide-react";
 import { format } from "date-fns";
 
+import { membersRepository } from "@/lib/db/repositories";
+import { syncEngine } from "@/lib/sync/syncEngine";
+
 interface MemberListItem {
   id: string;
   memberId: number;
@@ -33,21 +36,46 @@ export default function MembersDirectoryPage() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [planFilter, setPlanFilter] = useState("all");
 
+  const loadData = async () => {
+    try {
+      // 1. Instant load from local IndexedDB
+      const localMembers = await membersRepository.getAll();
+      if (localMembers && localMembers.length > 0) {
+        setMembers(localMembers as any);
+        setLoading(false);
+      }
+
+      // 2. Fetch from API fallback if online or if local empty
+      if (navigator.onLine) {
+        const res = await fetch("/api/members");
+        if (res.ok) {
+          const remoteData = await res.json();
+          if (Array.isArray(remoteData)) {
+            setMembers(remoteData);
+            await membersRepository.saveFromRemote(remoteData as any);
+          }
+        }
+      }
+    } catch (err) {
+      console.warn("Error loading members offline:", err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
-    let cancelled = false;
+    loadData();
 
-    void fetch("/api/members")
-      .then((res) => res.json())
-      .then((data: MemberListItem[]) => {
-        if (!cancelled) setMembers(data);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+    // Re-load data whenever background sync completes
+    const unsubscribe = syncEngine.subscribe((status) => {
+      if (status.state === 'synced') {
+        membersRepository.getAll().then((data) => {
+          if (data && data.length > 0) setMembers(data as any);
+        });
+      }
+    });
 
-    return () => {
-      cancelled = true;
-    };
+    return () => unsubscribe();
   }, []);
 
   // Filtering Logic

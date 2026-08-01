@@ -1,4 +1,5 @@
-import type { Metadata } from "next";
+import PwaRegister from "@/components/pwa/PwaRegister";
+import type { Metadata, Viewport } from "next";
 import { Inter, Noto_Sans_Ethiopic } from "next/font/google";
 import "../globals.css";
 import { routing } from "@/i18n/routing";
@@ -14,18 +15,43 @@ import { MobileMenuProvider } from "@/components/MobileMenuContext";
 import type { Locale, IntlProviderMessages } from "@/types/app";
 
 export const metadata: Metadata = {
-  title: "Gym OS Management",
-  description: "A professional gym management system for multiple locations.",
+  title: "GymOS Pro - Gym Management System",
+  description: "A professional offline-first gym management system for desktop and mobile.",
+  manifest: "/manifest.json",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "GymOS Pro",
+  },
+  icons: {
+    icon: [
+      { url: "/icons/favicon.png", sizes: "64x64", type: "image/png" },
+      { url: "/icons/icon-192x192.png", sizes: "192x192", type: "image/png" }
+    ],
+    apple: "/icons/apple-touch-icon.png",
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#0B0B0B",
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 1,
+  userScalable: false,
 };
 
 const inter = Inter({
   subsets: ["latin"],
   variable: "--font-inter",
+  fallback: ["system-ui", "sans-serif"],
+  display: "swap",
 });
 
 const notoSansEthiopic = Noto_Sans_Ethiopic({
   subsets: ["ethiopic"],
   variable: "--font-noto-ethiopic",
+  fallback: ["sans-serif"],
+  display: "swap",
 });
 
 export default async function RootLayout({
@@ -49,6 +75,7 @@ export default async function RootLayout({
   return (
     <html lang={validatedLocale} className={`h-full antialiased ${inter.variable} ${notoSansEthiopic.variable}`} suppressHydrationWarning>
       <body className="min-h-full flex flex-col font-sans text-white relative">
+        <PwaRegister />
         <div className="fixed inset-0 z-0 bg-[#0B0B0B]">
           <BackgroundSlideshow />
           <div className="absolute inset-0 bg-black/80" />

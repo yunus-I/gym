@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Camera, Loader2, CheckCircle2 } from "lucide-react";
+import { membersRepository } from "@/lib/db/repositories";
+import { syncEngine } from "@/lib/sync/syncEngine";
 
 interface PlanOption {
   id: string;
@@ -93,18 +95,45 @@ export default function RegisterMemberPage() {
     setLoading(true);
 
     try {
-      const res = await fetch("/api/members", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
+      const selectedPlan = plans.find((p) => p.id === formData.planId);
+      const registrationDate = new Date().toISOString();
+      let expiryDate: string | undefined = undefined;
+      if (selectedPlan) {
+        const exp = new Date();
+        exp.setDate(exp.getDate() + selectedPlan.duration);
+        expiryDate = exp.toISOString();
+      }
+
+      // 1. Instant local IndexedDB creation
+      await membersRepository.create({
+        memberId: Math.floor(1000 + Math.random() * 9000),
+        fullName: formData.fullName,
+        phoneNumber: formData.phoneNumber || null,
+        photoUrl: formData.photoUrl || null,
+        age: formData.age ? parseInt(formData.age) : null,
+        gender: formData.gender,
+        status: "ACTIVE",
+        registrationDate,
+        gymId: "default_gym",
+        currentPlanId: formData.planId || null,
+        currentPlan: selectedPlan ? { id: selectedPlan.id, name: selectedPlan.name, price: selectedPlan.price } : null,
+        expiryDate: expiryDate || null,
       });
 
-      if (res.ok) {
-        setSuccess(true);
-        setTimeout(() => router.push("/members"), 2000);
+      // 2. Trigger background sync if online
+      if (navigator.onLine) {
+        void fetch("/api/members", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(formData),
+        }).catch(() => null);
+        void syncEngine.triggerSync();
       }
+
+      setSuccess(true);
+      setTimeout(() => router.push("/members"), 1500);
     } catch (error) {
-      console.error(error);
+      console.error("Error creating member offline:", error);
     } finally {
       setLoading(false);
     }

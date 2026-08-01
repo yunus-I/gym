@@ -7,6 +7,9 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useMobileMenu } from "./MobileMenuContext";
 import { isSuperAdmin } from "@/lib/access";
 
+import SyncStatusIndicator from "./pwa/SyncStatusIndicator";
+import InstallPwaButton from "./pwa/InstallPwaButton";
+
 const PAGE_TITLES: Record<string, string> = {
   dashboard: "Dashboard",
   members: "Members",
@@ -44,14 +47,20 @@ export default function TopBar() {
         </div>
       </div>
 
-      <div className="flex items-center gap-4 shrink-0">
-        <div className="relative group hidden md:block w-48">
+      <div className="flex items-center gap-3 shrink-0">
+        {/* PWA Install Button */}
+        <InstallPwaButton />
+
+        {/* Sync Status Indicator */}
+        <SyncStatusIndicator />
+
+        <div className="relative group hidden lg:block w-40">
           <span className="absolute inset-y-0 left-3 flex items-center pointer-events-none text-zinc-400">
             <Search className="w-4 h-4" />
           </span>
           <input
             type="text"
-            placeholder="Search dashboard..."
+            placeholder="Search..."
             className="w-full h-8 pl-9 pr-3 text-xs bg-white/5 border border-white/10 rounded-lg text-white placeholder-zinc-500 focus:border-[#FF6B00] focus:outline-none focus:ring-1 focus:ring-[#FF6B00]"
           />
         </div>
