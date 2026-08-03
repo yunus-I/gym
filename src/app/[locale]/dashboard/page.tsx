@@ -18,6 +18,8 @@ import {
   ArrowUpRight
 } from "lucide-react";
 import { differenceInDays, format } from "date-fns";
+import { membersRepository, attendanceRepository, paymentsRepository } from "@/lib/db/repositories";
+import { syncEngine } from "@/lib/sync/syncEngine";
 
 interface DashboardStats {
   totalMembers: number;
@@ -162,21 +164,118 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [showUrgent, setShowUrgent] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
+  const calculateLocalDashboard = async (): Promise<DashboardResponse> => {
+    const members = await membersRepository.getAll();
+    const attendances = await attendanceRepository.getAll();
+    const payments = await paymentsRepository.getAll();
 
-    void fetch("/api/dashboard")
-      .then((res) => res.json())
-      .then((result: DashboardResponse) => {
-        if (!cancelled) setData(result);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+    const now = new Date();
+    const todayStr = format(now, "yyyy-MM-dd");
 
-    return () => {
-      cancelled = true;
+    const totalMembers = members.length;
+    let activeSubscriptions = 0;
+    let expiredSubscriptions = 0;
+    const expiredMembers: ExpiredMember[] = [];
+
+    for (const m of members) {
+      const isExpired = m.expiryDate ? new Date(m.expiryDate) < now : true;
+      if (isExpired) {
+        expiredSubscriptions++;
+        expiredMembers.push({
+          id: m.id,
+          memberId: m.memberId,
+          fullName: m.fullName,
+          expiryDate: m.expiryDate || null,
+          photoUrl: m.photoUrl || null,
+          phoneNumber: m.phoneNumber || null,
+          currentPlan: m.currentPlan ? { name: m.currentPlan.name } : null,
+        });
+      } else {
+        activeSubscriptions++;
+      }
+    }
+
+    const todayCheckInsList = attendances.filter(
+      (a) => format(new Date(a.checkIn), "yyyy-MM-dd") === todayStr
+    );
+    const todayCheckIns = todayCheckInsList.length;
+
+    const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+    const newSignupsThisWeek = members.filter(
+      (m) => new Date(m.registrationDate) >= sevenDaysAgo
+    ).length;
+
+    const firstDayOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    const monthlyRevenue = payments
+      .filter((p) => new Date(p.paymentDate) >= firstDayOfMonth)
+      .reduce((sum, p) => sum + p.amount, 0);
+
+    const sortedAttendances = [...attendances].sort(
+      (a, b) => new Date(b.checkIn).getTime() - new Date(a.checkIn).getTime()
+    );
+    const recentCheckIns: RecentCheckIn[] = sortedAttendances.slice(0, 10).map((a) => {
+      const member = members.find((m) => m.id === a.memberId) || a.member;
+      return {
+        id: a.id,
+        checkIn: a.checkIn,
+        member: {
+          fullName: member?.fullName || "Member",
+          photoUrl: member?.photoUrl || null,
+          status: member?.status || "ACTIVE",
+          expiryDate: member?.expiryDate || null,
+          currentPlan: member?.currentPlan ? { name: member.currentPlan.name } : null,
+        },
+      };
+    });
+
+    return {
+      stats: {
+        totalMembers,
+        todayCheckIns,
+        activeSubscriptions,
+        expiredSubscriptions,
+        newSignupsThisWeek,
+        monthlyRevenue,
+      },
+      expiredMembers,
+      recentCheckIns,
     };
+  };
+
+  const loadData = async () => {
+    try {
+      // 1. Instant local calculation from IndexedDB
+      const localResult = await calculateLocalDashboard();
+      setData(localResult);
+      setLoading(false);
+
+      // 2. Refresh from API if online
+      if (navigator.onLine) {
+        const res = await fetch("/api/dashboard");
+        if (res.ok) {
+          const remoteResult = (await res.json()) as DashboardResponse;
+          if (remoteResult && remoteResult.stats) {
+            setData(remoteResult);
+          }
+        }
+      }
+    } catch (err) {
+      console.warn("Dashboard offline fallback active:", err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadData();
+
+    const unsubscribe = syncEngine.subscribe((status) => {
+      if (status.state === "synced") {
+        calculateLocalDashboard().then((res) => setData(res));
+      }
+    });
+
+    return () => unsubscribe();
   }, []);
 
   if (loading)

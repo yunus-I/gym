@@ -9,6 +9,9 @@ import { Label } from "@/components/ui/label";
 import { Building2, MapPin, Save, Loader2, CheckCircle2 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
+import { settingsRepository } from "@/lib/db/repositories";
+import { syncEngine } from "@/lib/sync/syncEngine";
+
 interface GymProfile {
   id: string;
   name: string;
@@ -25,21 +28,51 @@ export default function GymProfilePage() {
   const [success, setSuccess] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
+  const loadGymSettings = async () => {
+    try {
+      // 1. Instant load from local IndexedDB
+      const localGym = await settingsRepository.get("gym");
+      if (localGym) {
+        setGym(localGym);
+        setLoading(false);
+      } else {
+        setGym({
+          id: "default_gym",
+          name: "GymOS Pro",
+          location: "Addis Ababa",
+          logoUrl: null,
+        });
+        setLoading(false);
+      }
+
+      // 2. Refresh from API if online
+      if (navigator.onLine) {
+        const res = await fetch("/api/gym");
+        if (res.ok) {
+          const remoteData = (await res.json()) as GymProfile | null;
+          if (remoteData) {
+            setGym(remoteData);
+            await settingsRepository.set("gym", remoteData);
+          }
+        }
+      }
+    } catch (err) {
+      console.warn("Gym settings offline fallback active:", err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
-    let cancelled = false;
+    loadGymSettings();
 
-    void fetch("/api/gym")
-      .then((res) => res.json())
-      .then((data: GymProfile | null) => {
-        if (!cancelled) setGym(data);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+    const unsubscribe = syncEngine.subscribe((status) => {
+      if (status.state === "synced") {
+        loadGymSettings();
+      }
+    });
 
-    return () => {
-      cancelled = true;
-    };
+    return () => unsubscribe();
   }, []);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -49,40 +82,67 @@ export default function GymProfilePage() {
     const formData = new FormData(e.currentTarget);
     let logoUrl = gym?.logoUrl ?? null;
     const logoFile = formData.get("logoFile") as File;
+
     if (logoFile && logoFile.size > 0) {
-      const uploadData = new FormData();
-      uploadData.append("file", logoFile);
-      const uploadRes = await fetch("/api/upload", {
-        method: "POST",
-        body: uploadData,
-      });
-      if (uploadRes.ok) {
-        const uploadResult = await uploadRes.json();
-        logoUrl = uploadResult.url;
+      if (navigator.onLine) {
+        try {
+          const uploadData = new FormData();
+          uploadData.append("file", logoFile);
+          const uploadRes = await fetch("/api/upload", {
+            method: "POST",
+            body: uploadData,
+          });
+          if (uploadRes.ok) {
+            const uploadResult = await uploadRes.json();
+            logoUrl = uploadResult.url;
+          }
+        } catch {
+          // Offline fallback
+        }
+      }
+
+      if (!logoUrl || logoUrl === gym?.logoUrl) {
+        // Convert to Base64 Data URL offline
+        logoUrl = await new Promise<string>((resolve) => {
+          const reader = new FileReader();
+          reader.onload = (evt) => resolve(evt.target?.result as string);
+          reader.readAsDataURL(logoFile);
+        });
       }
     }
 
-    const data = {
-      name: formData.get("name"),
-      location: formData.get("location"),
-      logoUrl: logoUrl,
+    const name = (formData.get("name") as string) || "GymOS Pro";
+    const location = (formData.get("location") as string) || null;
+
+    const data: GymProfile = {
+      id: gym?.id || "default_gym",
+      name,
+      location,
+      logoUrl,
     };
 
-    const res = await fetch("/api/gym", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(data),
-    });
-
-    if (res.ok) {
+    try {
+      // 1. Instant save locally to IndexedDB
+      await settingsRepository.set("gym", data);
+      setGym(data);
       setSuccess(true);
-      // Update local state to reflect new logo
-      if (logoUrl) {
-        setGym((prev) => prev ? { ...prev, logoUrl } : null);
+
+      // 2. Trigger API update if online
+      if (navigator.onLine) {
+        void fetch("/api/gym", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+        }).catch(() => null);
+        void syncEngine.triggerSync();
       }
+
       setTimeout(() => setSuccess(false), 3000);
+    } catch (err) {
+      console.error("Error saving gym settings offline:", err);
+    } finally {
+      setSubmitting(false);
     }
-    setSubmitting(false);
   };
 
   if (loading) return (

@@ -14,7 +14,7 @@
  * the installed PWA shell even without any network.
  */
 
-const CACHE_VERSION = 'v4';
+const CACHE_VERSION = 'v5';
 const STATIC_CACHE  = `gymos-static-${CACHE_VERSION}`;
 const PAGES_CACHE   = `gymos-pages-${CACHE_VERSION}`;
 const ALL_CACHES    = [STATIC_CACHE, PAGES_CACHE];
@@ -41,9 +41,16 @@ const PRECACHE_ROUTES = [
   '/en/check-in',
   '/en/plans',
   '/en/payments',
-  '/en/settings',
+  '/en/settings/gym',
+  '/en/login',
   '/ar/dashboard',
   '/ar/members',
+  '/ar/members/register',
+  '/ar/check-in',
+  '/ar/plans',
+  '/ar/payments',
+  '/ar/settings/gym',
+  '/ar/login',
 ];
 
 // ─── INSTALL ────────────────────────────────────────────────────────────────

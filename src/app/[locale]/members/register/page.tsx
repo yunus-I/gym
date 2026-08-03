@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Camera, Loader2, CheckCircle2 } from "lucide-react";
-import { membersRepository } from "@/lib/db/repositories";
+import { membersRepository, plansRepository } from "@/lib/db/repositories";
 import { syncEngine } from "@/lib/sync/syncEngine";
 
 interface PlanOption {
@@ -42,16 +42,38 @@ export default function RegisterMemberPage() {
   useEffect(() => {
     let cancelled = false;
 
-    void fetch("/api/plans")
-      .then((res) => res.json())
-      .then((data: PlanOption[]) => {
-        if (cancelled) return;
-
-        setPlans(data);
-        if (data.length > 0) {
-          setFormData((prev) => ({ ...prev, planId: data[0].id }));
+    const loadPlans = async () => {
+      try {
+        // 1. Instant load from local IndexedDB repository
+        const localPlans = await plansRepository.getAll();
+        if (!cancelled && localPlans && localPlans.length > 0) {
+          const formatted = localPlans.map((p) => ({
+            id: p.id,
+            name: p.name,
+            price: p.price,
+            duration: p.duration,
+          }));
+          setPlans(formatted);
+          setFormData((prev) => ({ ...prev, planId: prev.planId || formatted[0].id }));
         }
-      });
+
+        // 2. Fetch from API fallback if online
+        if (navigator.onLine) {
+          const res = await fetch("/api/plans");
+          if (res.ok) {
+            const data = (await res.json()) as PlanOption[];
+            if (!cancelled && Array.isArray(data) && data.length > 0) {
+              setPlans(data);
+              setFormData((prev) => ({ ...prev, planId: prev.planId || data[0].id }));
+            }
+          }
+        }
+      } catch (err) {
+        console.warn("Register plans offline fallback:", err);
+      }
+    };
+
+    loadPlans();
 
     return () => {
       cancelled = true;
@@ -61,33 +83,39 @@ export default function RegisterMemberPage() {
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
- 
-    // Check file size (max 2MB)
+
     if (file.size > 2 * 1024 * 1024) {
       alert("File is too large. Max 2MB allowed.");
       return;
     }
- 
+
     setUploading(true);
-    const data = new FormData();
-    data.append("file", file);
- 
-    try {
-      const res = await fetch("/api/upload", {
-        method: "POST",
-        body: data,
-      });
-      if (res.ok) {
-        const result = (await res.json()) as { url: string };
-        setFormData((prev) => ({ ...prev, photoUrl: result.url }));
-      } else {
-        console.error("Upload failed");
+
+    // Convert to Base64 Data URL so photo works completely offline
+    const reader = new FileReader();
+    reader.onload = async (event) => {
+      const dataUrl = event.target?.result as string;
+      setFormData((prev) => ({ ...prev, photoUrl: dataUrl }));
+
+      if (navigator.onLine) {
+        try {
+          const uploadData = new FormData();
+          uploadData.append("file", file);
+          const res = await fetch("/api/upload", {
+            method: "POST",
+            body: uploadData,
+          });
+          if (res.ok) {
+            const result = (await res.json()) as { url: string };
+            setFormData((prev) => ({ ...prev, photoUrl: result.url }));
+          }
+        } catch {
+          // Offline fallback is already active
+        }
       }
-    } catch (err) {
-      console.error(err);
-    } finally {
       setUploading(false);
-    }
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {

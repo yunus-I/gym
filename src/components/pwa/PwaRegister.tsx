@@ -57,7 +57,7 @@ export default function PwaRegister() {
         const db = await openGymDatabase();
 
         // Seed default settings if empty
-        const tx = db.transaction(['settings', 'plans'], 'readwrite');
+        const tx = db.transaction(['settings', 'plans', 'members'], 'readwrite');
 
         const settingsStore = tx.objectStore('settings');
         const settingsCount = await new Promise<number>((res) => {
@@ -70,6 +70,8 @@ export default function PwaRegister() {
           settingsStore.put({
             id: 'gym_settings',
             gymName: 'GymOS Pro',
+            location: 'Main Branch, Addis Ababa',
+            logoUrl: null,
             currency: 'ETB',
             timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Addis_Ababa',
             language: 'en',
@@ -128,6 +130,60 @@ export default function PwaRegister() {
           ];
           for (const plan of defaultPlans) plansStore.put(plan);
           console.log('[DB] Default plans seeded:', defaultPlans.length);
+        }
+
+        const membersStore = tx.objectStore('members');
+        const membersCount = await new Promise<number>((res) => {
+          const req = membersStore.count();
+          req.onsuccess = () => res(req.result);
+          req.onerror = () => res(0);
+        });
+
+        if (membersCount === 0) {
+          const now = new Date();
+          const thirtyDaysLater = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString();
+          const sampleMembers = [
+            {
+              id: 'mem_1001',
+              memberId: 1001,
+              fullName: 'Abebe Bikila',
+              phoneNumber: '+251911223344',
+              photoUrl: null,
+              age: 28,
+              gender: 'male',
+              status: 'ACTIVE',
+              registrationDate: now.toISOString(),
+              gymId: 'default_gym',
+              currentPlanId: 'plan_monthly',
+              currentPlan: { id: 'plan_monthly', name: 'Monthly Membership', price: 1500 },
+              expiryDate: thirtyDaysLater,
+              createdAt: now.toISOString(),
+              updatedAt: now.toISOString(),
+              _syncStatus: 'synced',
+              _lastModified: now.toISOString(),
+            },
+            {
+              id: 'mem_1002',
+              memberId: 1002,
+              fullName: 'Tigist Assefa',
+              phoneNumber: '+251922334455',
+              photoUrl: null,
+              age: 25,
+              gender: 'female',
+              status: 'ACTIVE',
+              registrationDate: now.toISOString(),
+              gymId: 'default_gym',
+              currentPlanId: 'plan_annual',
+              currentPlan: { id: 'plan_annual', name: 'Annual VIP Pass', price: 12000 },
+              expiryDate: new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000).toISOString(),
+              createdAt: now.toISOString(),
+              updatedAt: now.toISOString(),
+              _syncStatus: 'synced',
+              _lastModified: now.toISOString(),
+            },
+          ];
+          for (const member of sampleMembers) membersStore.put(member);
+          console.log('[DB] Sample members seeded:', sampleMembers.length);
         }
 
         await new Promise<void>((res, rej) => {

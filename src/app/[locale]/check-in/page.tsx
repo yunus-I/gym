@@ -72,15 +72,54 @@ export default function CheckInPage() {
 
     setSearching(true);
     try {
-      const res = await fetch(`/api/check-in?query=${encodeURIComponent(trimmed)}`);
-      if (!res.ok) {
-        setResults([]);
-        return;
+      // 1. Search local IndexedDB first
+      const localMatches = await membersRepository.search(trimmed);
+      const allAttendances = await attendanceRepository.getAll();
+      const todayStr = format(new Date(), "yyyy-MM-dd");
+
+      const localResults: CheckInMember[] = localMatches.map((m) => {
+        const memberAttendances = allAttendances
+          .filter((a) => a.memberId === m.id)
+          .sort((a, b) => new Date(b.checkIn).getTime() - new Date(a.checkIn).getTime());
+
+        const todayRecord = memberAttendances.find(
+          (a) => format(new Date(a.checkIn), "yyyy-MM-dd") === todayStr
+        );
+
+        return {
+          id: m.id,
+          memberId: m.memberId,
+          fullName: m.fullName,
+          phoneNumber: m.phoneNumber || null,
+          photoUrl: m.photoUrl || null,
+          age: m.age || null,
+          gender: m.gender || null,
+          status: m.status,
+          expiryDate: m.expiryDate || null,
+          registrationDate: m.registrationDate,
+          currentPlan: m.currentPlan
+            ? { name: m.currentPlan.name, duration: 30, price: m.currentPlan.price }
+            : null,
+          attendances: memberAttendances.map((a) => ({ id: a.id, checkIn: a.checkIn })),
+          checkedInToday: Boolean(todayRecord),
+          todayCheckInTime: todayRecord ? todayRecord.checkIn : null,
+        };
+      });
+
+      setResults(localResults);
+
+      // 2. Refresh from API if online
+      if (navigator.onLine) {
+        const res = await fetch(`/api/check-in?query=${encodeURIComponent(trimmed)}`);
+        if (res.ok) {
+          const remoteData = (await res.json()) as CheckInMember[];
+          if (Array.isArray(remoteData)) {
+            setResults(remoteData);
+          }
+        }
       }
-      const data = (await res.json()) as CheckInMember[];
-      setResults(data);
-    } catch {
-      setResults([]);
+    } catch (err) {
+      console.warn("Check-in offline search active:", err);
     } finally {
       setSearching(false);
     }
@@ -97,29 +136,68 @@ export default function CheckInPage() {
     setLoading(true);
     setMessage(null);
 
-    try {
-      const res = await fetch("/api/check-in", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ memberId }),
-      });
-
-      const data = (await res.json()) as { error?: string };
-
-      if (res.ok) {
-        setMessage({ type: "success", text: t("success") });
-        setSelectedMember(null);
-        setQuery("");
-        setResults([]);
-      } else if (data.error === "Already checked in today") {
-        setMessage({ type: "error", text: t("alreadyCheckedIn") });
-      } else if (data.error === "Subscription expired") {
-        setMessage({ type: "error", text: t("subscriptionExpired") });
-      } else {
+    const executeOfflineCheckIn = async () => {
+      const member = await membersRepository.getById(memberId);
+      if (!member) {
         setMessage({ type: "error", text: common("error") });
+        return;
+      }
+
+      const allAttendances = await attendanceRepository.getAll();
+      const todayStr = format(new Date(), "yyyy-MM-dd");
+      const alreadyCheckedIn = allAttendances.some(
+        (a) => a.memberId === memberId && format(new Date(a.checkIn), "yyyy-MM-dd") === todayStr
+      );
+
+      if (alreadyCheckedIn) {
+        setMessage({ type: "error", text: t("alreadyCheckedIn") });
+        return;
+      }
+
+      const isExpired = member.expiryDate ? new Date(member.expiryDate) < new Date() : true;
+      if (isExpired) {
+        setMessage({ type: "error", text: t("subscriptionExpired") });
+        return;
+      }
+
+      await attendanceRepository.checkIn(memberId, member);
+      setMessage({ type: "success", text: t("success") });
+      setSelectedMember(null);
+      setQuery("");
+      setResults([]);
+    };
+
+    try {
+      if (navigator.onLine) {
+        const res = await fetch("/api/check-in", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ memberId }),
+        });
+
+        if (res.ok) {
+          setMessage({ type: "success", text: t("success") });
+          setSelectedMember(null);
+          setQuery("");
+          setResults([]);
+          // Also record locally for sync state
+          const member = await membersRepository.getById(memberId);
+          await attendanceRepository.checkIn(memberId, member || undefined);
+        } else {
+          const data = (await res.json()) as { error?: string };
+          if (data.error === "Already checked in today") {
+            setMessage({ type: "error", text: t("alreadyCheckedIn") });
+          } else if (data.error === "Subscription expired") {
+            setMessage({ type: "error", text: t("subscriptionExpired") });
+          } else {
+            await executeOfflineCheckIn();
+          }
+        }
+      } else {
+        await executeOfflineCheckIn();
       }
     } catch {
-      setMessage({ type: "error", text: common("error") });
+      await executeOfflineCheckIn();
     } finally {
       setLoading(false);
     }

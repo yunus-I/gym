@@ -82,6 +82,19 @@ export const membersRepository = {
     return member;
   },
 
+  async search(query: string): Promise<OfflineMember[]> {
+    const all = await this.getAll();
+    const trimmed = query.trim().toLowerCase();
+    if (!trimmed) return all;
+
+    return all.filter((m) => {
+      const nameMatch = m.fullName.toLowerCase().includes(trimmed);
+      const idMatch = m.memberId.toString().includes(trimmed);
+      const phoneMatch = m.phoneNumber ? m.phoneNumber.includes(trimmed) : false;
+      return nameMatch || idMatch || phoneMatch;
+    });
+  },
+
   async saveFromRemote(remoteMembers: OfflineMember[]): Promise<void> {
     const localQueue = await syncQueueRepository.getPending();
     const pendingIds = new Set(localQueue.map((item) => item.entityId));
@@ -307,6 +320,11 @@ export const attendanceRepository = {
     return getAllFromStore<OfflineAttendance>('attendance');
   },
 
+  async getByMemberId(memberId: string): Promise<OfflineAttendance[]> {
+    const all = await this.getAll();
+    return all.filter((a) => a.memberId === memberId);
+  },
+
   async saveFromRemote(remoteAttendance: OfflineAttendance[]): Promise<void> {
     const toSave = remoteAttendance.map((ra) => ({
       ...ra,
@@ -363,6 +381,11 @@ export interface OfflinePayment extends BaseOfflineEntity {
 export const paymentsRepository = {
   async getAll(): Promise<OfflinePayment[]> {
     return getAllFromStore<OfflinePayment>('payments');
+  },
+
+  async getByMemberId(memberId: string): Promise<OfflinePayment[]> {
+    const all = await this.getAll();
+    return all.filter((p) => p.memberId === memberId);
   },
 
   async saveFromRemote(remotePayments: OfflinePayment[]): Promise<void> {

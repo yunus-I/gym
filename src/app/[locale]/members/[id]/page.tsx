@@ -38,10 +38,19 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
+import {
+  membersRepository,
+  attendanceRepository,
+  paymentsRepository,
+  plansRepository,
+} from "@/lib/db/repositories";
+import { syncEngine } from "@/lib/sync/syncEngine";
+
 interface PlanOption {
   id: string;
   name: string;
   price: number;
+  duration?: number;
 }
 
 interface AttendanceRecord {
@@ -80,28 +89,72 @@ export default function MemberProfilePage({ params }: { params: Promise<{ id: st
   const [isPaymentDialogOpen, setIsPaymentDialogOpen] = useState(false);
   const [submittingPayment, setSubmittingPayment] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
+  const loadData = async () => {
+    try {
+      // 1. Instant local IndexedDB load
+      const localMember = await membersRepository.getById(id);
+      const localAttendances = await attendanceRepository.getByMemberId(id);
+      const localPayments = await paymentsRepository.getByMemberId(id);
+      const localPlans = await plansRepository.getAll();
 
-    void Promise.all([
-      fetch(`/api/members/${id}`).then((res) => res.json() as Promise<MemberProfile>),
-      fetch("/api/plans").then((res) => res.json() as Promise<PlanOption[]>),
-    ]).then(([memberData, plansData]) => {
-      if (!cancelled) {
-        setMember(memberData);
-        setPlans(plansData);
-        setLoading(false);
+      if (localMember) {
+        setMember({
+          id: localMember.id,
+          memberId: localMember.memberId,
+          fullName: localMember.fullName,
+          photoUrl: localMember.photoUrl || null,
+          expiryDate: localMember.expiryDate || null,
+          attendances: localAttendances.map((a) => ({ id: a.id, checkIn: a.checkIn })),
+          payments: localPayments.map((p) => ({
+            id: p.id,
+            amount: p.amount,
+            paymentDate: p.paymentDate,
+            plan: p.plan ? { name: p.plan.name } : null,
+          })),
+        });
+      }
+
+      if (localPlans && localPlans.length > 0) {
+        setPlans(localPlans.map((p) => ({ id: p.id, name: p.name, price: p.price, duration: p.duration })));
+      }
+
+      // 2. Fetch from API fallback if online
+      if (navigator.onLine) {
+        const [memberRes, plansRes] = await Promise.all([
+          fetch(`/api/members/${id}`),
+          fetch("/api/plans"),
+        ]);
+
+        if (memberRes.ok) {
+          const memberData = (await memberRes.json()) as MemberProfile;
+          setMember(memberData);
+        }
+        if (plansRes.ok) {
+          const plansData = (await plansRes.json()) as PlanOption[];
+          setPlans(plansData);
+        }
+      }
+    } catch (err) {
+      console.warn("Member profile offline fallback active:", err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadData();
+
+    const unsubscribe = syncEngine.subscribe((status) => {
+      if (status.state === "synced") {
+        loadData();
       }
     });
 
-    return () => {
-      cancelled = true;
-    };
+    return () => unsubscribe();
   }, [id]);
 
   const refreshMember = async () => {
-    const refreshedMember = (await fetch(`/api/members/${id}`).then((res) => res.json())) as MemberProfile;
-    setMember(refreshedMember);
+    await loadData();
   };
 
   const handleRecordPayment = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -111,27 +164,61 @@ export default function MemberProfilePage({ params }: { params: Promise<{ id: st
 
     const planId = formData.get("planId") as string;
     const selectedPlan = plans.find((plan) => plan.id === planId);
+    const amount = selectedPlan?.price || 0;
+    const paymentMethod = (formData.get("paymentMethod") as string) || "Cash";
+    const notes = (formData.get("notes") as string) || null;
 
-    const data = {
-      memberId: id,
-      planId,
-      amount: selectedPlan?.price,
-      paymentMethod: formData.get("paymentMethod"),
-      notes: formData.get("notes"),
-    };
+    const durationDays = selectedPlan?.duration || 30;
+    const now = new Date();
+    const startDate = now.toISOString();
+    const expDate = new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000);
+    const expiryDate = expDate.toISOString();
 
-    const res = await fetch("/api/payments", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(data),
-    });
+    try {
+      // 1. Create payment locally in IndexedDB
+      await paymentsRepository.create({
+        amount,
+        paymentDate: startDate,
+        paymentMethod,
+        notes,
+        memberId: id,
+        planId,
+        startDate,
+        expiryDate,
+        member: member ? { id: member.id, fullName: member.fullName, memberId: member.memberId } : null,
+        plan: selectedPlan ? { id: selectedPlan.id, name: selectedPlan.name } : null,
+      });
 
-    if (res.ok) {
+      // 2. Update member expiry date locally
+      await membersRepository.update(id, {
+        expiryDate,
+        currentPlanId: planId,
+        currentPlan: selectedPlan ? { id: selectedPlan.id, name: selectedPlan.name, price: selectedPlan.price } : null,
+      });
+
+      // 3. Trigger API sync if online
+      if (navigator.onLine) {
+        void fetch("/api/payments", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            memberId: id,
+            planId,
+            amount,
+            paymentMethod,
+            notes,
+          }),
+        }).catch(() => null);
+        void syncEngine.triggerSync();
+      }
+
       setIsPaymentDialogOpen(false);
       await refreshMember();
+    } catch (err) {
+      console.error("Error recording payment offline:", err);
+    } finally {
+      setSubmittingPayment(false);
     }
-
-    setSubmittingPayment(false);
   };
 
   if (loading || !member) {
